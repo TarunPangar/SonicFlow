@@ -11,6 +11,9 @@
  *   - When full, push fails and the element is dropped. It never overwrites.
  *   - Storage is owned by the caller and must outlive the ring.
  *   - capacity must be a power of two >= 2. All capacity slots are usable.
+ *   - The struct is over-aligned (64 bytes). Put it in static storage, inside a struct you
+ *     allocate with aligned_alloc(64, ...), or on the stack. Plain malloc only guarantees
+ *     16-byte alignment: that is UB and loses the false-sharing protection.
  *
  * EXERCISE (Tarun): implement sf_spsc_ring.c. Read docs/exercises/01-spsc-ring.md first.
  * Internal header: it uses <stdatomic.h>, so it must never be included from C++.

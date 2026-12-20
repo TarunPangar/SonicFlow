@@ -30,8 +30,8 @@ typedef enum sf_biquad_type {
     SF_BQ_PEAKING = 0, /* bell: gain_db at freq_hz, width set by q */
     SF_BQ_LOWSHELF,    /* gain_db below freq_hz */
     SF_BQ_HIGHSHELF,   /* gain_db above freq_hz */
-    SF_BQ_LOWPASS,     /* gain_db ignored */
-    SF_BQ_HIGHPASS,    /* gain_db ignored */
+    SF_BQ_LOWPASS,     /* gain_db not used in the math, but still validated */
+    SF_BQ_HIGHPASS,    /* gain_db not used in the math, but still validated */
 } sf_biquad_type;
 
 typedef struct sf_biquad_spec {
@@ -53,7 +53,7 @@ typedef struct sf_biquad_state {
  * Compute coefficients. Control thread (uses sin/cos/pow; RT-safe but not needed there).
  * @return SF_ERR_ARG if spec/out is NULL, type is unknown, sample_rate <= 0 or not finite,
  *         freq_hz not in (0, sample_rate/2), q <= 0 or not finite, or gain_db not finite or
- *         outside [-36, +36]. On error *out is left untouched. Otherwise SF_OK.
+ *         outside [-36, +36] (checked for every type). On error *out is left untouched. Otherwise SF_OK.
  */
 sf_status sf_biquad_design(const sf_biquad_spec *spec, double sample_rate, sf_biquad_coeffs *out);
 

@@ -92,6 +92,7 @@ sf_status sf_chain_init(sf_chain *chain, uint32_t channels, const sf_chain_param
         return SF_ERR_ARG;
 
     memset(chain, 0, sizeof *chain);
+    atomic_init(&chain->rate_mismatch_blocks, 0u);
     chain->channels = channels;
     chain->sample_rate = initial->sample_rate;
 
@@ -122,7 +123,9 @@ void sf_chain_process(sf_chain *chain, const sf_chain_params *params, float *con
 
     /* Exact compare is intended: both values come from the same validated source. */
     if (params->sample_rate != chain->sample_rate) {
-        chain->rate_mismatch_blocks++;
+        for (uint32_t ch = 0; ch < chain->channels; ++ch)
+            memset(buf[ch], 0, (size_t)frames * sizeof(float));
+        atomic_fetch_add_explicit(&chain->rate_mismatch_blocks, 1u, memory_order_relaxed);
         return;
     }
 

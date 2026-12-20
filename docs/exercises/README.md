@@ -17,6 +17,7 @@ Order: 3 unblocks the DSP chain, so do it first if you want to hear something so
 ```bash
 cmake --preset debug && cmake --build --preset debug
 ctest --preset debug -L exercise          # only your tests
+ctest --preset debug -L needs-biquad      # the DSP chain, green once your biquad works
 ctest --preset debug -R biquad -V         # one test, with output
 cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan -L exercise
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan -L exercise

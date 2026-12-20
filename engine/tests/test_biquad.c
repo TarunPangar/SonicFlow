@@ -93,7 +93,10 @@ static void test_all_designs_are_stable(void)
             for (double q = 0.1; q < 20; q *= 2.3) {
                 const sf_biquad_spec spec = {types[t], f, q, 12.0};
                 sf_biquad_coeffs c;
-                SF_CHECK(sf_biquad_design(&spec, FS, &c) == SF_OK);
+                if (sf_biquad_design(&spec, FS, &c) != SF_OK) {
+                    SF_CHECK(!"design failed");
+                    continue;
+                }
                 SF_CHECK(fabs(c.a2) < 1.0);
                 SF_CHECK(fabs(c.a1) < 1.0 + c.a2);
             }

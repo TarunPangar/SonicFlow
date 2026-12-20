@@ -9,6 +9,10 @@
  * The data thread may run other client code, so we save the control register on entry
  * and restore it on exit (mentor review C4). Never leave it changed.
  *
+ * Note: GCC does not model the dependency between MXCSR and float code (no FENV_ACCESS).
+ * This is safe while the guarded work is an out-of-line call (sf_chain_process). Do not put
+ * inline float math between enter and leave: the compiler may move it across them.
+ *
  * Usage, on the RT thread only:
  *     sf_fpu_guard g;
  *     sf_fpu_enter(&g);

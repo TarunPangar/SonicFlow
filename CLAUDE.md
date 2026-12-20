@@ -42,7 +42,8 @@ the chain.
 cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 ```
 Presets: `debug`, `release`, `asan` (ASan + UBSan), `tsan`. Tests for Tarun's exercise
-modules carry the CTest label `exercise` (`ctest --preset debug -L exercise`).
+modules carry the CTest label `exercise` (`ctest --preset debug -L exercise`); the chain test
+needs the biquad exercise and carries `needs-biquad`.
 
 ## Agents (in ~/.claude/agents/, reuse them, never recreate them)
 

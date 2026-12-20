@@ -22,6 +22,7 @@
 #ifndef SONICFLOW_SF_CHAIN_H
 #define SONICFLOW_SF_CHAIN_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -73,14 +74,17 @@ typedef struct sf_chain_params {
     sf_biquad_coeffs sections[SF_CHAIN_SECTIONS]; /* graphic bands first, then parametric */
 } sf_chain_params;
 
-/** RT-owned runtime. Allocate on the control thread (about 2 KB + scratch). */
+/** RT-owned runtime. Allocate on the control thread (about 2 KB + scratch).
+ * Internal header (uses <stdatomic.h>): never include from C++. */
 typedef struct sf_chain {
     uint32_t channels;
     double sample_rate;
     sf_biquad_state state[SF_MAX_CHANNELS][SF_CHAIN_SECTIONS];
     sf_smooth trim;
     sf_smooth out;
-    uint64_t rate_mismatch_blocks; /* diagnostics: blocks passed through due to rate mismatch */
+    /* Diagnostics: blocks muted due to rate mismatch. Written by RT, read by any thread
+     * with atomic_load_explicit(..., memory_order_relaxed). */
+    atomic_uint_least64_t rate_mismatch_blocks;
     float gain_scratch[SF_CHAIN_CHUNK_FRAMES];
 } sf_chain;
 
@@ -109,8 +113,13 @@ void sf_chain_reset(sf_chain *chain);
  * Process @p frames frames in place. @p buf holds chain->channels planar float buffers.
  * RT-safe: no allocation, no locks, bounded work, any frame count.
  *
- * If params->sample_rate differs from the chain's rate, the audio passes through untouched
- * and rate_mismatch_blocks is incremented. The control thread must then rebuild both.
+ * The caller must hold an sf_fpu_guard (FTZ/DAZ) around this call, on the RT thread and in
+ * offline tools alike, so results and CPU cost are the same everywhere.
+ *
+ * If params->sample_rate differs from the chain's rate, the block is muted (zeros) and
+ * rate_mismatch_blocks is incremented. Muting, not pass-through: pass-through would skip
+ * trim, gain and (from Milestone 4) the limiter, which can mean a sudden loud jump.
+ * The control thread must then rebuild params and runtime for the new rate.
  */
 void sf_chain_process(sf_chain *chain, const sf_chain_params *params, float *const *buf,
                       uint32_t frames);

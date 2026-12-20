@@ -20,10 +20,14 @@
 #include <errno.h>
 #include <math.h>
 #include <sndfile.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
+#include "core/sf_fpu.h"
 #include "dsp/sf_chain.h"
 
 static void usage(void)
@@ -44,17 +48,24 @@ static int parse_double(const char *s, double *out)
 static int parse_geq(const char *s, sf_chain_config *cfg)
 {
     char buf[256];
-    char *save = NULL;
+    char *field = buf;
     unsigned b = 0;
 
     if (strlen(s) >= sizeof buf)
         return -1;
     strcpy(buf, s);
-    for (char *tok = strtok_r(buf, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
+    /* Split by hand: strtok would silently skip empty fields like "1,,2". */
+    for (;;) {
+        char *comma = strchr(field, ',');
         double g;
-        if (b >= SF_EQ_GRAPHIC_BANDS || parse_double(tok, &g) != 0)
+        if (comma)
+            *comma = '\0';
+        if (b >= SF_EQ_GRAPHIC_BANDS || parse_double(field, &g) != 0)
             return -1;
         cfg->graphic_gain_db[b++] = (float)g;
+        if (!comma)
+            break;
+        field = comma + 1;
     }
     return b == SF_EQ_GRAPHIC_BANDS ? 0 : -1;
 }
@@ -138,6 +149,12 @@ int main(int argc, char **argv)
         usage();
         return 2;
     }
+    struct stat st_in, st_out;
+    if (stat(in_path, &st_in) == 0 && stat(out_path, &st_out) == 0 &&
+        st_in.st_dev == st_out.st_dev && st_in.st_ino == st_out.st_ino) {
+        fprintf(stderr, "sf-offline: input and output are the same file\n");
+        return 2;
+    }
 
     SF_INFO info;
     memset(&info, 0, sizeof info);
@@ -152,6 +169,13 @@ int main(int argc, char **argv)
         return 1;
     }
     const uint32_t ch = (uint32_t)info.channels;
+
+    if (info.samplerate < (int)SF_MIN_SAMPLE_RATE || info.samplerate > (int)SF_MAX_SAMPLE_RATE) {
+        fprintf(stderr, "sf-offline: sample rate %d Hz not supported (%d .. %d)\n",
+                info.samplerate, (int)SF_MIN_SAMPLE_RATE, (int)SF_MAX_SAMPLE_RATE);
+        sf_close(in);
+        return 1;
+    }
 
     sf_chain_params params;
     sf_status st = sf_chain_params_build(&cfg, (double)info.samplerate, &params);
@@ -187,7 +211,10 @@ int main(int argc, char **argv)
     }
 
     double peak = 0.0;
+    bool failed = false;
     sf_count_t got, total = 0;
+    sf_fpu_guard fpu; /* same FPU mode as the RT thread */
+    sf_fpu_enter(&fpu);
     while ((got = sf_readf_float(in, inter, block)) > 0) {
         const uint32_t n = (uint32_t)got;
         for (uint32_t i = 0; i < n; ++i)
@@ -203,13 +230,27 @@ int main(int argc, char **argv)
             }
         if (sf_writef_float(out, inter, got) != got) {
             fprintf(stderr, "sf-offline: write failed: %s\n", sf_strerror(out));
-            sf_close(out);
-            goto out_free;
+            failed = true;
+            break;
         }
         total += got;
     }
-    if (sf_close(out) != 0) {
+    sf_fpu_leave(&fpu);
+    if (!failed && (got < 0 || sf_error(in) != SF_ERR_NO_ERROR)) {
+        fprintf(stderr, "sf-offline: read failed: %s\n", sf_strerror(in));
+        failed = true;
+    }
+    if (!failed && info.frames > 0 && total != info.frames) {
+        fprintf(stderr, "sf-offline: read %lld of %lld frames (truncated input?)\n",
+                (long long)total, (long long)info.frames);
+        failed = true;
+    }
+    if (sf_close(out) != 0 && !failed) {
         fprintf(stderr, "sf-offline: closing %s failed\n", out_path);
+        failed = true;
+    }
+    if (failed) {
+        unlink(out_path); /* don't leave a partial file that looks valid */
         goto out_free;
     }
 

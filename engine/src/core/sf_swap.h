@@ -21,6 +21,10 @@
  *     current for one more block. So at most 3 objects are alive: current, pending, retired.
  *   - If control publishes twice before RT takes the first one, the first one was never
  *     seen by RT. publish returns it, and control may free it right away.
+ *   - Never publish NULL (it looks like "nothing pending"), and never publish an object that
+ *     is already current, pending or retired.
+ *   - RT only moves forward when retired is empty, so control must call sf_swap_reclaim after
+ *     every publish and also periodically (e.g. on a timer), or new objects get stuck.
  *
  * EXERCISE (Tarun): implement sf_swap.c. Read docs/exercises/02-swap.md first.
  * Internal header (uses <stdatomic.h>): never include from C++.
@@ -41,7 +45,7 @@ typedef struct sf_swap {
 void sf_swap_init(sf_swap *sw, void *initial);
 
 /**
- * Control thread. Put @p next in the mailbox. @p next must be fully built: RT may read it
+ * Control thread. Put @p next (not NULL) in the mailbox. @p next must be fully built: RT may read it
  * as soon as this returns.
  * @return the object that was waiting in the mailbox and that RT never took (free it), or NULL.
  */
