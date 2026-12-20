@@ -1,0 +1,7 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SNDFILE IMPORTED_TARGET sndfile)
+if(SNDFILE_FOUND)
+  add_subdirectory(sf-offline)
+else()
+  message(STATUS "libsndfile not found: sf-offline will not be built")
+endif()
